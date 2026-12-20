@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panda Royale Score Keeper</title>
+<meta name="theme-color" content="#2b2b2b">
+<style>
+  :root{
+    --bg:#2b2b2b; --bg2:#363636; --line:#4a4a4a; --card:#f4f4f2; --ink:#1d1d1d; --muted:#8a8a8a;
+    --yellow:#f6c27a; --purple:#dcb3e3; --blue:#a9d3ec; --red:#f4a596; --green:#b9dc93; --clear:#ececec; --pink:#f7c8cf;
+    --accent:#ffffff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:#fff;font-family:"Avenir Next Condensed","Arial Narrow",system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{
+    min-height:100vh;
+    background-image:repeating-linear-gradient(90deg,transparent 0 46px,rgba(255,255,255,.035) 46px 52px,transparent 52px 90px);
+  }
+  .wrap{max-width:820px;margin:0 auto;padding:18px 14px 80px}
+  header{text-align:center;margin:6px 0 18px}
+  .logo{font-weight:800;letter-spacing:.02em;line-height:.9;font-size:clamp(40px,11vw,64px);text-transform:uppercase}
+  .arrow{height:4px;background:#fff;width:min(300px,70%);margin:6px auto;position:relative}
+  .arrow:after{content:"";position:absolute;right:-12px;top:-7px;border-left:16px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent}
+  .card{background:var(--card);color:var(--ink);border-radius:10px;padding:14px;margin-bottom:14px}
+  h2{margin:0 0 10px;font-size:18px;text-transform:uppercase;letter-spacing:.04em}
+  button{font:inherit;cursor:pointer;border:none;border-radius:8px}
+  .btn{background:var(--ink);color:#fff;padding:10px 14px;font-weight:700}
+  .btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--ink)}
+  .btn.small{padding:6px 10px;font-size:14px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  input[type=text],input[type=number]{font:inherit;padding:10px;border:2px solid #cfcfcf;border-radius:8px;flex:1;min-width:0;background:#fff;color:var(--ink)}
+  .players-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .pchip{background:#fff;border:2px solid var(--ink);border-radius:999px;padding:6px 6px 6px 12px;display:flex;align-items:center;gap:6px;font-weight:700}
+  .pchip button{background:var(--ink);color:#fff;width:22px;height:22px;border-radius:50%;font-size:13px;line-height:1}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:0 0 auto;background:#fff;border:2px solid #cfcfcf;color:var(--ink);padding:8px 12px;font-weight:800;min-width:42px}
+  .tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .tab.done{border-color:var(--ink)}
+  .label{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:12px 0 6px;font-weight:700}
+  .color-row{border-radius:8px;padding:10px;margin-bottom:8px;color:var(--ink)}
+  .color-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .color-name{font-weight:800;font-size:17px}
+  .color-rule{font-size:13px;opacity:.75}
+  .color-score{font-weight:800;font-size:22px;min-width:44px;text-align:right}
+  .dice{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;min-height:38px;align-items:center}
+  .die{width:38px;height:38px;background:#fff;border:2px solid var(--ink);border-radius:7px;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center;position:relative}
+  .die:after{content:"×";position:absolute;top:-7px;right:-7px;background:var(--ink);color:#fff;border-radius:50%;width:16px;height:16px;font-size:12px;line-height:16px;text-align:center}
+  .empty{font-size:13px;opacity:.55}
+  .pad{display:flex;gap:5px;flex-wrap:wrap}
+  .pad button{background:rgba(255,255,255,.7);border:1.5px solid rgba(0,0,0,.25);color:var(--ink);width:38px;height:36px;font-weight:800;font-size:16px}
+  .pad button.wide{width:auto;padding:0 10px;font-size:13px}
+  .toggle{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;margin-top:8px}
+  .toggle input{width:20px;height:20px}
+  .round-total{display:flex;justify-content:space-between;align-items:center;background:var(--ink);color:#fff;border-radius:8px;padding:12px 14px;margin-top:6px}
+  .round-total b{font-size:26px}
+  .nav{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{border:1.5px solid var(--ink);padding:6px 4px;text-align:center}
+  th{background:#e3e3e0;font-size:13px}
+  td.rnd{font-weight:800;background:#e3e3e0}
+  td.cur{outline:3px solid var(--ink);outline-offset:-3px}
+  td.low{background:#fde7ea}
+  tr.total td{font-weight:800;font-size:18px;background:#fff}
+  .leader{background:var(--yellow)!important}
+  .scroll{overflow-x:auto}
+  .footer-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .hint{font-size:13px;color:#555;margin-top:8px}
+  .legend{font-size:12px;color:#555;margin-top:8px}
+  .legend span{display:inline-block;width:12px;height:12px;border:1.5px solid var(--ink);vertical-align:-2px;margin-right:4px}
+  .hidden{display:none}
+  .winner{text-align:center;font-size:20px;font-weight:800;padding:6px 0 2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">Panda</div>
+    <div class="arrow"></div>
+    <div class="logo">Royale</div>
+  </header>
+
+  <!-- SETUP -->
+  <section id="setup" class="card">
+    <h2>Players</h2>
+    <form id="addForm" class="row">
+      <input id="nameInput" type="text" placeholder="Player name" maxlength="20" autocomplete="off">
+      <button class="btn" type="submit">Add</button>
+    </form>
+    <div id="playersList" class="players-list"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="startBtn" class="btn" style="flex:1">Start game</button>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="hidden">
+    <div class="card">
+      <div class="label" style="margin-top:0">Round</div>
+      <div id="roundTabs" class="tabs"></div>
+      <div class="label">Player</div>
+      <div id="playerTabs" class="tabs"></div>
+
+      <div class="label">Dice — tap a number to add a die, tap a die to remove it</div>
+      <div id="colors"></div>
+
+      <div class="round-total"><span id="rtLabel">Round total</span><b id="rtValue">0</b></div>
+      <div class="nav">
+        <button id="prevBtn" class="btn ghost">‹ Back</button>
+        <button id="nextBtn" class="btn">Next player ›</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Score sheet</h2>
+      <div id="winner" class="winner hidden"></div>
+      <div class="scroll"><table id="sheet"></table></div>
+      <div class="legend"><span style="background:#fde7ea"></span>lowest that round (pity die) &nbsp; <span style="background:var(--yellow)"></span>leader</div>
+      <div class="footer-actions" style="margin-top:14px">
+        <button id="newGameBtn" class="btn ghost small">New game (same players)</button>
+        <button id="resetBtn" class="btn ghost small">Change players</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const COLORS = [
+  {key:'yellow', name:'Yellow', rule:'Sum',                      css:'--yellow'},
+  {key:'purple', name:'Purple', rule:'Sum × 2',                  css:'--purple'},
+  {key:'blue',   name:'Blue',   rule:'Sum (× 2 if Glitter)',     css:'--blue'},
+  {key:'red',    name:'Red',    rule:'Sum × number of red dice', css:'--red'},
+  {key:'green',  name:'Green',  rule:'Sum',                      css:'--green'},
+  {key:'clear',  name:'Clear',  rule:'Sum',                      css:'--clear'},
+  {key:'pink',   name:'Pink',   rule:'Sum',                      css:'--pink'},
+];
+const ROUNDS = 10;
+const STORE = 'pandaRoyale.v1';
+
+let state = load() || {players:[], started:false, round:0, player:0, scores:{}};
+
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE)); }catch(e){ return null; } }
+function save(){ try{ localStorage.setItem(STORE, JSON.stringify(state)); }catch(e){} }
+
+function cell(r,p){
+  const k = r+'-'+p;
+  if(!state.scores[k]){
+    state.scores[k] = {glitter:false};
+    COLORS.forEach(c=>state.scores[k][c.key]=[]);
+  }
+  return state.scores[k];
+}
+function hasData(r,p){
+  const s = state.scores[r+'-'+p];
+  return !!s && COLORS.some(c=>s[c.key].length);
+}
+const sum = a => a.reduce((x,y)=>x+y,0);
+function colorScore(s,key){
+  const d = s[key], t = sum(d);
+  switch(key){
+    case 'purple': return t*2;
+    case 'blue':   return s.glitter ? t*2 : t;
+    case 'red':    return t*d.length;
+    default:       return t;
+  }
+}
+function roundScore(r,p){
+  if(!state.scores[r+'-'+p]) return 0;
+  const s = state.scores[r+'-'+p];
+  return COLORS.reduce((t,c)=>t+colorScore(s,c.key),0);
+}
+function totalScore(p){ let t=0; for(let r=0;r<ROUNDS;r++) t+=roundScore(r,p); return t; }
+const esc = s => s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+/* ---------- setup ---------- */
+const $ = id => document.getElementById(id);
+$('addForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const n = $('nameInput').value.trim();
+  if(!n) return;
+  state.players.push(n); $('nameInput').value=''; save(); renderSetup(); $('nameInput').focus();
+});
+function renderSetup(){
+  $('playersList').innerHTML = state.players.map((n,i)=>
+    `<span class="pchip">${esc(n)}<button data-i="${i}" aria-label="Remove">✕</button></span>`).join('')
+    || '<span class="hint">Add everyone who is playing.</span>';
+  $('playersList').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    state.players.splice(+b.dataset.i,1); save(); renderSetup();
+  });
+  $('startBtn').disabled = !state.players.length;
+  $('startBtn').style.opacity = state.players.length ? 1 : .4;
+}
+$('startBtn').onclick=()=>{
+  if(!state.players.length) return;
+  state.started=true; state.round=0; state.player=0; state.scores={}; save(); show();
+};
+$('newGameBtn').onclick=()=>{
+  if(!confirm('Clear all scores and start a new game?')) return;
+  state.scores={}; state.round=0; state.player=0; save(); renderGame();
+};
+$('resetBtn').onclick=()=>{
+  if(!confirm('Go back to player setup? Current scores will be cleared.')) return;
+  state.started=false; state.scores={}; save(); show();
+};
+
+/* ---------- game ---------- */
+function renderTabs(){
+  let h='';
+  for(let r=0;r<ROUNDS;r++){
+    const done = state.players.every((_,p)=>hasData(r,p));
+    h+=`<button class="tab ${r===state.round?'on':''} ${done?'done':''}" data-r="${r}">${r+1}</button>`;
+  }
+  $('roundTabs').innerHTML=h;
+  $('roundTabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{state.round=+b.dataset.r; state.player=0; save(); renderGame();});
+  $('playerTabs').innerHTML = state.players.map((n,p)=>
+    `<button class="tab ${p===state.player?'on':''}" data-p="${p}">${esc(n)} · ${roundScore(state.round,p)}</button>`).join('');
+  $('playerTabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{state.player=+b.dataset.p; save(); renderGame();});
+  const on = $('roundTabs').querySelector('.on'); if(on) on.scrollIntoView({inline:'nearest',block:'nearest'});
+}
+
+function renderColors(){
+  const s = cell(state.round,state.player);
+  const r1 = state.round===0;
+  $('colors').innerHTML = COLORS.map(c=>{
+    const dice = s[c.key];
+    const off = r1 && c.key!=='yellow' && !dice.length;
+    return `<div class="color-row" style="background:var(${c.css});${off?'opacity:.45':''}" data-c="${c.key}">
+      <div class="color-head">
+        <div><div class="color-name">${c.name}</div><div class="color-rule">${c.rule}${r1&&c.key!=='yellow'?' · Round 1 is yellow only':''}</div></div>
+        <div class="color-score">${colorScore(s,c.key)}</div>
+      </div>
+      <div class="dice">${dice.length?dice.map((v,i)=>`<button class="die" data-i="${i}" aria-label="Remove ${v}">${v}</button>`).join(''):'<span class="empty">No dice</span>'}</div>
+      <div class="pad">${[1,2,3,4,5,6].map(v=>`<button data-v="${v}">${v}</button>`).join('')}<button class="wide" data-v="other">Other…</button></div>
+      ${c.key==='blue'?`<label class="toggle"><input type="checkbox" ${s.glitter?'checked':''} data-glitter> Glitter die (× 2)</label>`:''}
+    </div>`;
+  }).join('');
+
+  $('colors').querySelectorAll('.color-row').forEach(row=>{
+    const key=row.dataset.c;
+    row.querySelectorAll('.pad button').forEach(b=>b.onclick=()=>{
+      let v=b.dataset.v;
+      if(v==='other'){
+        const x = prompt(`Value for this ${key} die:`);
+        if(x===null || x.trim()==='' || isNaN(+x)) return;
+        v=+x;
+      } else v=+v;
+      s[key].push(v); save(); renderGame();
+    });
+    row.querySelectorAll('.die').forEach(b=>b.onclick=()=>{ s[key].splice(+b.dataset.i,1); save(); renderGame(); });
+    const g=row.querySelector('[data-glitter]');
+    if(g) g.onchange=()=>{ s.glitter=g.checked; save(); renderGame(); };
+  });
+
+  $('rtLabel').textContent = `${state.players[state.player]} · Round ${state.round+1}`;
+  $('rtValue').textContent = roundScore(state.round,state.player);
+  const last = state.round===ROUNDS-1 && state.player===state.players.length-1;
+  const lastP = state.player===state.players.length-1;
+  $('nextBtn').textContent = last ? 'Finish ✓' : lastP ? 'Next round ›' : 'Next player ›';
+  $('prevBtn').style.visibility = (state.round===0 && state.player===0) ? 'hidden' : 'visible';
+}
+
+$('nextBtn').onclick=()=>{
+  if(state.player < state.players.length-1) state.player++;
+  else if(state.round < ROUNDS-1){ state.round++; state.player=0; }
+  else { $('sheet').scrollIntoView({behavior:'smooth'}); return; }
+  save(); renderGame(); window.scrollTo({top:$('game').offsetTop-10,behavior:'smooth'});
+};
+$('prevBtn').onclick=()=>{
+  if(state.player>0) state.player--;
+  else if(state.round>0){ state.round--; state.player=state.players.length-1; }
+  save(); renderGame();
+};
+
+function renderSheet(){
+  const P = state.players;
+  const totals = P.map((_,p)=>totalScore(p));
+  const max = Math.max(...totals);
+  let h = '<tr><th>Rnd</th>'+P.map(n=>`<th>${esc(n)}</th>`).join('')+'</tr>';
+  for(let r=0;r<ROUNDS;r++){
+    const filled = P.map((_,p)=>hasData(r,p));
+    const allFilled = filled.every(Boolean) && P.length>1;
+    const vals = P.map((_,p)=>roundScore(r,p));
+    const min = Math.min(...vals);
+    h+=`<tr><td class="rnd">${r+1}</td>`+P.map((_,p)=>{
+      const cls = [];
+      if(r===state.round && p===state.player) cls.push('cur');
+      if(allFilled && vals[p]===min) cls.push('low');
+      return `<td class="${cls.join(' ')}" data-r="${r}" data-p="${p}">${filled[p]?vals[p]:''}</td>`;
+    }).join('')+'</tr>';
+  }
+  h+='<tr class="total"><td class="rnd">Total</td>'+totals.map(t=>`<td class="${max>0&&t===max?'leader':''}">${t}</td>`).join('')+'</tr>';
+  $('sheet').innerHTML=h;
+  $('sheet').querySelectorAll('td[data-r]').forEach(td=>td.onclick=()=>{
+    state.round=+td.dataset.r; state.player=+td.dataset.p; save(); renderGame();
+    window.scrollTo({top:$('game').offsetTop-10,behavior:'smooth'});
+  });
+
+  const complete = P.every((_,p)=>hasData(ROUNDS-1,p));
+  const w=$('winner');
+  if(complete && max>0){
+    const names = P.filter((_,p)=>totals[p]===max).map(esc);
+    w.textContent = (names.length>1?'Tie: '+names.join(' & '):'🐼 '+names[0]+' wins')+' with '+max+'!';
+    w.classList.remove('hidden');
+  } else w.classList.add('hidden');
+}
+
+function renderGame(){ renderTabs(); renderColors(); renderSheet(); }
+function show(){
+  $('setup').classList.toggle('hidden', state.started);
+  $('game').classList.toggle('hidden', !state.started);
+  state.started ? renderGame() : renderSetup();
+}
+show();
+</script>
+</body>
+</html>
