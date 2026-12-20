@@ -65,9 +65,13 @@
   .round-total{display:flex;justify-content:space-between;align-items:center;background:var(--ink);color:#fff;border-radius:8px;padding:12px 14px;margin-top:6px}
   .round-total b{font-size:26px}
   .locked-note{background:#e6f4e6;border:2px solid #3fae3f;border-radius:8px;padding:8px 10px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
-  .perks{background:#fff;border:2px dashed var(--ink);border-radius:8px;padding:10px;margin-top:10px;font-size:15px}
-  .perks div+div{margin-top:4px}
-  .perks.final{border-style:solid;background:#fff8e6}
+  .perks{margin-top:10px;font-size:15px;display:grid;gap:8px}
+  .pbox{background:#fff;border:2px dashed var(--ink);border-radius:8px;padding:10px}
+  .pbox div+div{margin-top:4px}
+  .pbox.final{border-style:solid;background:#fff8e6}
+  .dia{display:inline-block;width:11px;height:11px;transform:rotate(45deg);border:1.5px solid var(--ink);margin:0 3px;vertical-align:1px}
+  .dia.pink{background:#ff5fa2}
+  .dia.yel{background:#ffcc1a}
   .perks-title{font-weight:800;text-transform:uppercase;font-size:13px;letter-spacing:.05em}
   .perks-wait{font-size:13px;color:#777}
   .nav{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
@@ -161,7 +165,7 @@
       <div id="winner" class="winner hidden"></div>
       <div class="scroll"><table id="sheet"></table></div>
       <div class="legend">Grey = still rolling. Once everyone locks in a round:<br>
-        🐼 pity die (lowest 1 with 2–3 players, 2 with 4–6, 3 with 7–9, 4 with 10+) &nbsp; ⭐ highest yellow</div>
+        <span class="dia pink"></span> pity die (lowest 1 with 2–3 players, 2 with 4–6, 3 with 7–9, 4 with 10+) &nbsp; <span class="dia yel"></span> highest yellow</div>
       <div class="footer-actions">
         <button id="newGameBtn" class="btn ghost small">New game, same players</button>
         <button class="btn ghost small leaveBtn">Leave</button>
@@ -239,6 +243,16 @@ function perksFor(r,P){
   const hi=Math.max(...P.map(p=>yel[p]));
   const low=P.filter(p=>tot[p]<=cutoff).sort((a,b)=>tot[a]-tot[b]);
   return {low, n, tot, yel:P.filter(p=>yel[p]===hi), yelVal:hi};
+}
+function perkBox(r,label){
+  const final=roundComplete(r), pk=perks(r,true), nm=i=>esc(G().players[i].name);
+  let h=`<div class="pbox ${final?'final':''}"><div class="perks-title">${label} · Round ${r+1} ${final?'':'(so far)'}</div>`;
+  if(pk){
+    h+=`<div><span class="dia pink"></span> <b>Pity ${pk.n>1?'dice ('+pk.n+' lowest)':'die'}:</b> ${pk.low.map(i=>nm(i)+' ('+pk.tot[i]+')').join(', ')}</div>`
+      +`<div><span class="dia yel"></span> <b>Highest yellow:</b> ${pk.yel.map(nm).join(' & ')} (${pk.yelVal})</div>`;
+  } else h+='<div>No scores entered yet.</div>';
+  if(!final){ const w=G().players.filter((_,i)=>!isDone(r,i)).map(x=>esc(x.name)); h+=`<div class="perks-wait">Not final · waiting on ${w.join(', ')}</div>`; }
+  return h+'</div>';
 }
 function pityCount(players){ return players>=10?4 : players>=7?3 : players>=4?2 : 1; }
 
@@ -483,17 +497,11 @@ function renderEntry(){
   $('rtLabel').textContent=`${pl.name} · Round ${r+1}`;
   $('rtValue').textContent=roundScore(r,p);
 
-  // perks for this round
-  const final=roundComplete(r), pk=perks(r,true), names=a=>a.map(i=>esc(G().players[i].name)).join(' & ');
-  const waiting=G().players.filter((_,i)=>!isDone(r,i)).map(x=>esc(x.name));
-  let ph=`<div class="perks-title">Round ${r+1} ${final?'results':'— so far'}</div>`;
-  if(pk){
-    ph+=`<div>🐼 <b>Pity ${pk.n>1?'dice ('+pk.n+' lowest)':'die'}:</b> ${pk.low.map(i=>esc(G().players[i].name)+' ('+pk.tot[i]+')').join(', ')}</div>`
-      +`<div>⭐ <b>Highest yellow:</b> ${names(pk.yel)} (${pk.yelVal})</div>`;
-  } else ph+='<div>No scores entered yet.</div>';
-  if(!final) ph+=`<div class="perks-wait">Not final until everyone locks in · waiting on ${waiting.join(', ')}</div>`;
+  // perks: last round (what you trade with now) + this round
+  let ph='';
+  if(r>0) ph+=perkBox(r-1,'Last round');
+  ph+=perkBox(r,'This round');
   $('perks').innerHTML=ph;
-  $('perks').classList.toggle('final',final);
   $('perks').classList.remove('hidden');
 
   // nav
@@ -547,7 +555,7 @@ function renderSheet(){
       if(r===S.view.round && p===S.view.player) cls.push('cur');
       if(show && !isDone(r,p)) cls.push('pending');
       let badge='';
-      if(pk){ if(pk.low.includes(p)){cls.push('low');badge+=' 🐼';} if(pk.yel.includes(p)){cls.push('yel');badge+=' ⭐';} }
+      if(pk){ if(pk.low.includes(p)){cls.push('low');badge+=' <span class=\"dia pink\"></span>';} if(pk.yel.includes(p)){cls.push('yel');badge+=' <span class=\"dia yel\"></span>';} }
       return `<td class="${cls.join(' ')}" data-r="${r}" data-p="${p}">${show?roundScore(r,p)+badge:''}</td>`;
     }).join('')+'</tr>';
   }
@@ -561,7 +569,7 @@ function renderSheet(){
   const w=$('winner');
   if(roundComplete(ROUNDS-1) && P.length){
     const names=P.filter((_,p)=>totals[p]===max).map(p=>esc(p.name));
-    w.textContent=(names.length>1?'Tie: '+names.join(' & '):'🐼 '+names[0]+' wins')+' with '+max+'!';
+    w.textContent=(names.length>1?'Tie: '+names.join(' & '):'🏆 '+names[0]+' wins')+' with '+max+'!';
     w.classList.remove('hidden');
   } else w.classList.add('hidden');
 }
