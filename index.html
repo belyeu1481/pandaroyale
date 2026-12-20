@@ -67,6 +67,9 @@
   .locked-note{background:#e6f4e6;border:2px solid #3fae3f;border-radius:8px;padding:8px 10px;font-weight:700;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
   .perks{background:#fff;border:2px dashed var(--ink);border-radius:8px;padding:10px;margin-top:10px;font-size:15px}
   .perks div+div{margin-top:4px}
+  .perks.final{border-style:solid;background:#fff8e6}
+  .perks-title{font-weight:800;text-transform:uppercase;font-size:13px;letter-spacing:.05em}
+  .perks-wait{font-size:13px;color:#777}
   .nav{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
   table{width:100%;border-collapse:collapse;font-size:15px}
   th,td{border:1.5px solid var(--ink);padding:6px 4px;text-align:center;white-space:nowrap}
@@ -142,11 +145,11 @@
         <div class="label">Player</div>
         <div id="playerTabs" class="tabs"></div>
       </div>
+      <div id="perks" class="perks hidden"></div>
       <div class="label" id="entryLabel"></div>
       <div id="lockedNote"></div>
       <div id="colors"></div>
       <div class="round-total"><span id="rtLabel"></span><b id="rtValue">0</b></div>
-      <div id="perks" class="perks hidden"></div>
       <div class="nav">
         <button id="prevBtn" class="btn ghost">‹ Back</button>
         <button id="nextBtn" class="btn"></button>
@@ -221,13 +224,19 @@ function colorScore(s,key){
 function roundScore(r,p){ const s=getCell(r,p); return s ? COLORS.reduce((t,c)=>t+colorScore(s,c.key),0) : 0; }
 function yellowScore(r,p){ const s=getCell(r,p); return s ? sum(s.yellow) : 0; }
 function totalScore(p){ let t=0; for(let r=0;r<ROUNDS;r++) t+=roundScore(r,p); return t; }
-function perks(r){
-  if(!roundComplete(r)) return null;
-  const P=G().players.map((_,p)=>p);
-  const tot=P.map(p=>roundScore(r,p)), yel=P.map(p=>yellowScore(r,p));
-  const n=pityCount(P.length);
-  const cutoff=[...tot].sort((a,b)=>a-b)[n-1];          // anyone tied at the cutoff also gets one
-  const hi=Math.max(...yel);
+function perks(r, live){
+  if(!live && !roundComplete(r)) return null;
+  const P=G().players.map((_,p)=>p).filter(p=>!live || hasData(r,p) || isDone(r,p));
+  if(!P.length) return null;
+  return perksFor(r,P);
+}
+function perksFor(r,P){
+  const all=G().players.map((_,p)=>p);
+  const tot=all.map(p=>roundScore(r,p)), yel=all.map(p=>yellowScore(r,p));
+  const n=pityCount(G().players.length);                 // based on how many are playing
+  const sorted=P.map(p=>tot[p]).sort((a,b)=>a-b);
+  const cutoff=sorted[Math.min(n,sorted.length)-1];       // anyone tied at the cutoff also gets one
+  const hi=Math.max(...P.map(p=>yel[p]));
   const low=P.filter(p=>tot[p]<=cutoff).sort((a,b)=>tot[a]-tot[b]);
   return {low, n, tot, yel:P.filter(p=>yel[p]===hi), yelVal:hi};
 }
@@ -420,7 +429,13 @@ function renderTabs(){
   $('roundTabs').innerHTML = range(0,ROUNDS-1).map(r=>
     `<button class="tab ${r===v.round?'on':''} ${roundComplete(r)?'done':''}" data-r="${r}">${r+1}</button>`).join('');
   $('roundTabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{ v.round=+b.dataset.r; if(S.mode!=='guest') v.player=0; save(); render(); });
-  const on=$('roundTabs').querySelector('.on'); if(on) on.scrollIntoView({inline:'nearest',block:'nearest'});
+  // scroll only the round strip sideways — never the page
+  const on=$('roundTabs').querySelector('.on'), strip=$('roundTabs');
+  if(on){
+    const l=on.offsetLeft-strip.offsetLeft, rgt=l+on.offsetWidth;
+    if(l<strip.scrollLeft) strip.scrollLeft=l;
+    else if(rgt>strip.scrollLeft+strip.clientWidth) strip.scrollLeft=rgt-strip.clientWidth;
+  }
 
   $('playerTabsWrap').classList.toggle('hidden', S.mode==='guest');
   $('playerTabs').innerHTML = G().players.map((p,i)=>
@@ -469,13 +484,16 @@ function renderEntry(){
   $('rtValue').textContent=roundScore(r,p);
 
   // perks for this round
-  const pk=perks(r), names=a=>a.map(i=>esc(G().players[i].name)).join(' & ');
+  const final=roundComplete(r), pk=perks(r,true), names=a=>a.map(i=>esc(G().players[i].name)).join(' & ');
+  const waiting=G().players.filter((_,i)=>!isDone(r,i)).map(x=>esc(x.name));
+  let ph=`<div class="perks-title">Round ${r+1} ${final?'results':'— so far'}</div>`;
   if(pk){
-    $('perks').innerHTML=`<div>🐼 <b>Pity ${pk.n>1?'dice ('+pk.n+' lowest)':'die'}:</b> ${pk.low.map(i=>esc(G().players[i].name)+' ('+pk.tot[i]+')').join(', ')}</div><div>⭐ <b>Highest yellow:</b> ${names(pk.yel)} (${pk.yelVal})</div>`;
-  } else {
-    const waiting=G().players.filter((_,i)=>!isDone(r,i)).map(x=>esc(x.name));
-    $('perks').innerHTML=`<div style="color:#666">Round ${r+1} perks show when everyone locks in. Waiting on: ${waiting.join(', ')}</div>`;
-  }
+    ph+=`<div>🐼 <b>Pity ${pk.n>1?'dice ('+pk.n+' lowest)':'die'}:</b> ${pk.low.map(i=>esc(G().players[i].name)+' ('+pk.tot[i]+')').join(', ')}</div>`
+      +`<div>⭐ <b>Highest yellow:</b> ${names(pk.yel)} (${pk.yelVal})</div>`;
+  } else ph+='<div>No scores entered yet.</div>';
+  if(!final) ph+=`<div class="perks-wait">Not final until everyone locks in · waiting on ${waiting.join(', ')}</div>`;
+  $('perks').innerHTML=ph;
+  $('perks').classList.toggle('final',final);
   $('perks').classList.remove('hidden');
 
   // nav
@@ -550,6 +568,11 @@ function renderSheet(){
 
 /* ================= router ================= */
 function render(){
+  const y=window.scrollY;
+  renderScreens();
+  if(Math.abs(window.scrollY-y)>1) window.scrollTo(0,y);   // keep your place on the page
+}
+function renderScreens(){
   const screen = !S.mode ? 'home' : !G().started ? 'lobby' : 'game';
   ['home','lobby','game'].forEach(id=>$(id).classList.toggle('hidden', id!==screen));
   if(screen==='lobby') renderLobby();
