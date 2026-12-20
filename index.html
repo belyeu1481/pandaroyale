@@ -90,6 +90,12 @@
   .footer-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px}
   .hidden{display:none!important}
   .winner{text-align:center;font-size:20px;font-weight:800;padding:6px 0 8px}
+  .hgame{border:2px solid var(--ink);border-radius:8px;padding:10px;margin-bottom:8px;background:#fff}
+  .hhead{display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+  .hwhen{font-size:13px;color:#666}
+  .hstatus{font-weight:800}
+  .hscores{font-size:14px;margin-top:4px}
+  .hchev{font-size:14px}
   .err{color:#b3261e;font-weight:700;font-size:14px;margin-top:8px}
 </style>
 </head>
@@ -115,6 +121,7 @@
     <div id="homeErr" class="err"></div>
     <div class="or">or</div>
     <button id="localBtn" class="btn ghost full">One phone — pass it around</button>
+    <button class="btn ghost full histBtn" style="margin-top:10px">Past games</button>
   </section>
 
   <!-- LOBBY -->
@@ -168,9 +175,20 @@
         <span class="dia pink"></span> pity die (lowest 1 with 2–3 players, 2 with 4–6, 3 with 7–9, 4 with 10+) &nbsp; <span class="dia yel"></span> highest yellow</div>
       <div class="footer-actions">
         <button id="newGameBtn" class="btn ghost small">New game, same players</button>
+        <button class="btn ghost small histBtn">Past games</button>
         <button class="btn ghost small leaveBtn">Leave</button>
       </div>
     </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="history" class="card hidden">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">Past games</h2>
+      <button id="histBack" class="btn small">‹ Back</button>
+    </div>
+    <div id="histList"></div>
+    <div class="hint">History is saved on this phone.</div>
   </section>
 </div>
 
@@ -191,7 +209,8 @@ const PREFIX = 'panda-royale-v1-';
 const STORE = 'pandaRoyale.v2';
 
 /* ================= state ================= */
-const blankGame = () => ({players:[], started:false, scores:{}, done:{}});
+const newId = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const blankGame = () => ({id:newId(), players:[], started:false, scores:{}, done:{}});
 let S = load() || {};
 S.clientId = S.clientId || Math.random().toString(36).slice(2,10);
 S.mode = S.mode || null;           // null | 'local' | 'host' | 'guest'
@@ -202,7 +221,53 @@ let online = [];                   // cids currently connected (host view)
 let peer=null, conns=[], hostConn=null, retryTimer=null, joinedOnce=false;
 
 function load(){ try{ return JSON.parse(localStorage.getItem(STORE)); }catch(e){ return null; } }
-function save(){ try{ localStorage.setItem(STORE, JSON.stringify(S)); }catch(e){} }
+function save(){ archive(); try{ localStorage.setItem(STORE, JSON.stringify(S)); }catch(e){} }
+
+/* ================= history ================= */
+const HIST='pandaRoyale.history';
+function loadHist(){ try{ return JSON.parse(localStorage.getItem(HIST))||[]; }catch(e){ return []; } }
+function saveHist(h){ try{ localStorage.setItem(HIST, JSON.stringify(h)); }catch(e){} }
+function archive(){
+  const g=S.game; if(!g || !g.started || !g.players.length) return;
+  if(!g.id) g.id=newId();
+  let any=false; for(let r=0;r<ROUNDS&&!any;r++) g.players.forEach((_,p)=>{ if(hasData(r,p)) any=true; });
+  if(!any) return;
+  const h=loadHist(), i=h.findIndex(x=>x.id===g.id);
+  let lastRound=0; for(let r=0;r<ROUNDS;r++) if(g.players.some((_,p)=>hasData(r,p))) lastRound=r+1;
+  const rec={ id:g.id, date:(i>=0?h[i].date:Date.now()), updated:Date.now(),
+    players:g.players.map(p=>p.name), totals:g.players.map((_,p)=>totalScore(p)),
+    rounds:range(0,ROUNDS-1).map(r=>g.players.map((_,p)=>hasData(r,p)||isDone(r,p)?roundScore(r,p):null)),
+    finished:roundComplete(ROUNDS-1), lastRound };
+  if(i>=0) h[i]=rec; else h.unshift(rec);
+  saveHist(h.slice(0,200));
+}
+let showHistory=false, openGame=null;
+function renderHistory(){
+  const h=loadHist();
+  if(!h.length){ $('histList').innerHTML='<div class="hint">No games yet. Finished and in-progress games will show up here.</div>'; return; }
+  $('histList').innerHTML=h.map(g=>{
+    const order=g.players.map((_,i)=>i).sort((a,b)=>g.totals[b]-g.totals[a]);
+    const top=g.totals[order[0]], winners=order.filter(i=>g.totals[i]===top).map(i=>esc(g.players[i]));
+    const d=new Date(g.date);
+    const when=d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})+' · '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+    const status=g.finished ? `🏆 ${winners.join(' & ')} won with ${top}` : `Unfinished · after round ${g.lastRound} · ${winners.join(' & ')} leading with ${top}`;
+    let detail='';
+    if(openGame===g.id){
+      detail='<div class="scroll" style="margin-top:10px"><table><tr><th>Rnd</th>'+g.players.map(n=>`<th>${esc(n)}</th>`).join('')+'</tr>'
+        + g.rounds.map((row,r)=>row.some(v=>v!==null)?`<tr><td class="rnd">${r+1}</td>`+row.map(v=>`<td>${v===null?'':v}</td>`).join('')+'</tr>':'').join('')
+        + '<tr class="total"><td class="rnd">Total</td>'+g.totals.map((t,i)=>`<td class="${t===top?'leader':''}">${t}</td>`).join('')+'</tr></table></div>'
+        + `<div class="footer-actions"><button class="btn ghost small" data-del="${g.id}">Delete this game</button></div>`;
+    }
+    return `<div class="hgame" data-id="${g.id}">
+      <div class="hhead"><div><div class="hwhen">${when}</div><div class="hstatus">${status}</div></div><div class="hchev">${openGame===g.id?'▲':'▼'}</div></div>
+      <div class="hscores">${order.map(i=>`${esc(g.players[i])} <b>${g.totals[i]}</b>`).join(' · ')}</div>${detail}</div>`;
+  }).join('');
+  $('histList').querySelectorAll('.hgame').forEach(el=>el.querySelector('.hhead').onclick=()=>{ openGame = openGame===el.dataset.id?null:el.dataset.id; render(); });
+  $('histList').querySelectorAll('[data-del]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); if(!confirm('Delete this game from history?')) return;
+    saveHist(loadHist().filter(x=>x.id!==b.dataset.del)); openGame=null; render();
+  });
+}
 
 const G = () => S.game;
 const myIdx = () => G().players.findIndex(p=>p.cid===S.clientId);
@@ -542,7 +607,7 @@ $('prevBtn').onclick=()=>{
 $('newGameBtn').onclick=()=>{
   if(S.mode==='guest'){ alert('Only the host can start a new game.'); return; }
   if(!confirm('Clear all scores and start a new game?')) return;
-  G().scores={}; G().done={}; S.view={round:0,player:0}; save(); broadcast(); render();
+  save(); G().id=newId(); G().scores={}; G().done={}; S.view={round:0,player:0}; save(); broadcast(); render();
 };
 
 function renderSheet(){
@@ -574,6 +639,9 @@ function renderSheet(){
   } else w.classList.add('hidden');
 }
 
+document.querySelectorAll('.histBtn').forEach(b=>b.onclick=()=>{ showHistory=true; openGame=null; render(); window.scrollTo(0,0); });
+$('histBack').onclick=()=>{ showHistory=false; render(); window.scrollTo(0,0); };
+
 /* ================= router ================= */
 function render(){
   const y=window.scrollY;
@@ -581,8 +649,9 @@ function render(){
   if(Math.abs(window.scrollY-y)>1) window.scrollTo(0,y);   // keep your place on the page
 }
 function renderScreens(){
-  const screen = !S.mode ? 'home' : !G().started ? 'lobby' : 'game';
-  ['home','lobby','game'].forEach(id=>$(id).classList.toggle('hidden', id!==screen));
+  const screen = showHistory ? 'history' : !S.mode ? 'home' : !G().started ? 'lobby' : 'game';
+  ['home','lobby','game','history'].forEach(id=>$(id).classList.toggle('hidden', id!==screen));
+  if(screen==='history'){ renderHistory(); return; }
   if(screen==='lobby') renderLobby();
   if(screen==='game'){
     if(S.mode==='guest'){ const i=myIdx(); if(i<0){ $('game').classList.add('hidden'); return; } S.view.player=i; }
